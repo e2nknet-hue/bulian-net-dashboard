@@ -161,8 +161,16 @@ def collect():
                 "totalMemory": as_int(r.get("total-memory")),
                 "temperature": next((v for k,v in health_map.items() if "temperature" in k or k in ("cpu-temperature","temperature")), None)
             },
-            "wan1": {**wan1, "active": active1},
-            "wan2": {**wan2, "active": active2},
+            "wan1": {
+    **wan1,
+    **wan_latency("bnW1"),
+    "active": active1
+},
+"wan2": {
+    **wan2,
+    **wan_latency("bnW2"),
+    "active": active2
+},
             "logs": logs
         }
 
