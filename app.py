@@ -101,6 +101,27 @@ def collect():
         health = api.command("/system/health/print", "=.proplist=name,value")
         health_map = {x.get("name","").lower(): x.get("value","") for x in health}
 
+        # Read WAN latency results from RouterOS global environment
+        env = api.command(
+            "/system/script/environment/print",
+            "=.proplist=name,value"
+        )
+        env_map = {
+            x.get("name", ""): x.get("value", "")
+            for x in env
+        }
+
+        def wan_latency(prefix):
+            latency = env_map.get(prefix + "Latency", "N/A")
+            loss = env_map.get(prefix + "Loss", "N/A")
+            status = env_map.get(prefix + "Status", "UNKNOWN")
+
+            return {
+                "latency": latency,
+                "loss": loss,
+                "status": status
+            }
+
         def traffic(iface):
             rows = api.command("/interface/monitor-traffic",
                 f"=interface={iface}", "=once=")
