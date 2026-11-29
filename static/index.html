@@ -59,8 +59,13 @@ function donut(id,rx,tx){let pct=Math.min(100,(rx+tx)/200e6*100);$(id).style.bac
 async function refresh(){try{const res=await fetch('/api/status',{cache:'no-store'}),d=await res.json();if(!res.ok||!d.ok)throw Error(d.error||'API tidak tersedia');
 
 for(const [key,wan,color] of [['w1',d.wan1,'#59ff77'],['w2',d.wan2,'#36e9ff']]){
-    $(key+'lat').textContent = wan.latency !== 'N/A' ? wan.latency+' ms' : '—';
-    $(key+'loss').textContent = wan.loss !== 'N/A' ? wan.loss+'%' : '—';
+    $(key+'lat').textContent =
+    wan.latency != null && wan.latency !== '' && wan.latency !== 'N/A'
+    ? wan.latency + ' ms' : '—';
+
+$(key+'loss').textContent =
+    wan.loss != null && wan.loss !== '' && wan.loss !== 'N/A'
+    ? wan.loss + '%' : '—';
     const rx=wan.rx||0,tx=wan.tx||0;
     $(key+'rate').textContent=`RX: ${mbps(rx)} / TX: ${mbps(tx)}`;
     $(key+'state').textContent=wan.active?'ONLINE / ACTIVE':'ONLINE / STANDBY';
