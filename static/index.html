@@ -54,7 +54,97 @@ button{background:#103744;color:var(--white);border:1px solid #23616e;border-rad
 const hist={w1:[],w2:[]};const $=id=>document.getElementById(id);
 function mbps(v){return (Number(v||0)/1e6).toFixed(1)+' Mbps'}
 function ring(id,p,val){$(id).style.setProperty('--p',Math.max(0,Math.min(100,p))+'%');$(id).dataset.value=val}
-function draw(id,arr,color){const c=$(id),ctx=c.getContext('2d'),dpr=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;c.width=w*dpr;c.height=h*dpr;ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);ctx.strokeStyle='#1b4651';ctx.lineWidth=1;for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(0,h*i/4);ctx.lineTo(w,h*i/4);ctx.stroke()}if(arr.length<2)return;const max=Math.max(1,...arr);ctx.beginPath();arr.forEach((v,i)=>{let x=i*w/(arr.length-1),y=h-5-(v/max)*(h-12);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.strokeStyle=color;ctx.lineWidth=2.2;ctx.shadowBlur=9;ctx.shadowColor=color;ctx.stroke();ctx.shadowBlur=0}
+
+function draw(id, arr, color) {
+    const c = $(id);
+    const ctx = c.getContext('2d');
+    const dpr = window.devicePixelRatio || 1;
+    const w = c.clientWidth;
+    const h = c.clientHeight;
+
+    if (!w || !h) return;
+
+    c.width = w * dpr;
+    c.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    // Grid background
+    ctx.strokeStyle = 'rgba(54, 120, 135, 0.20)';
+    ctx.lineWidth = 1;
+
+    for (let i = 1; i < 4; i++) {
+        ctx.beginPath();
+        ctx.moveTo(0, h * i / 4);
+        ctx.lineTo(w, h * i / 4);
+        ctx.stroke();
+    }
+
+    if (arr.length < 2) return;
+
+    const max = Math.max(1, ...arr) * 1.18;
+    const points = arr.map((v, i) => ({
+        x: i * w / (arr.length - 1),
+        y: h - 7 - (v / max) * (h - 16)
+    }));
+
+    // Smooth neon curve
+    const makePath = () => {
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, points[0].y);
+
+        for (let i = 1; i < points.length - 1; i++) {
+            const mx = (points[i].x + points[i + 1].x) / 2;
+            const my = (points[i].y + points[i + 1].y) / 2;
+            ctx.quadraticCurveTo(
+                points[i].x, points[i].y, mx, my
+            );
+        }
+
+        const last = points[points.length - 1];
+        ctx.lineTo(last.x, last.y);
+    };
+
+    // Gradient under the line
+    makePath();
+    ctx.lineTo(w, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+
+    const fill = ctx.createLinearGradient(0, 0, 0, h);
+    fill.addColorStop(0, color + '55');
+    fill.addColorStop(0.55, color + '18');
+    fill.addColorStop(1, color + '00');
+
+    ctx.fillStyle = fill;
+    ctx.fill();
+
+    // Outer neon glow
+    makePath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 9;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 24;
+    ctx.stroke();
+
+    // Inner glow
+    makePath();
+    ctx.shadowBlur = 12;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    // Bright center line
+    makePath();
+    ctx.shadowBlur = 5;
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    ctx.shadowBlur = 0;
+}
+
 function donut(id,rx,tx){let pct=Math.min(100,(rx+tx)/200e6*100);$(id).style.background=`conic-gradient(var(--accent) 0 ${pct}%,#173e49 ${pct}% 100%)`}
 async function refresh(){try{const res=await fetch('/api/status',{cache:'no-store'}),d=await res.json();if(!res.ok||!d.ok)throw Error(d.error||'API tidak tersedia');
 
