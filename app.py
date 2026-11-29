@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bulian Net dual-upstream dashboard. Standard-library only."""
-import json, os, socket, struct, time
+import json, os, socket, struct, time, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -13,7 +13,20 @@ WAN1 = os.getenv("WAN1_INTERFACE", "Bulian Net 515")
 WAN2 = os.getenv("WAN2_INTERFACE", "Bulian Net 2612")
 HTTP_PORT = int(os.getenv("HTTP_PORT", "8090"))
 STATIC = Path(__file__).parent / "static"
+latency_lock = threading.Lock()
 
+wan_latency_data = {
+    "wan1": {
+        "latency": None,
+        "loss": None,
+        "status": "UNKNOWN"
+    },
+    "wan2": {
+        "latency": None,
+        "loss": None,
+        "status": "UNKNOWN"
+    }
+}
 def enc_len(n):
     if n < 0x80: return bytes([n])
     if n < 0x4000: return bytes([(n >> 8) | 0x80, n & 0xff])
@@ -129,7 +142,11 @@ def collect():
         logs = api.command("/log/print", "=.proplist=time,topics,message")
         logs = [{"time": x.get("time",""), "topics": x.get("topics",""),
                  "message": x.get("message","")} for x in logs[-12:]]
-
+        with latency_lock:
+            latency_snapshot = {
+                key: dict(value)
+                for key, value in wan_latency_data.items()
+            }
         return {
             "ok": True, "timestamp": int(time.time()),
             "router": {
@@ -142,10 +159,12 @@ def collect():
             },
             "wan1": {
     **wan1,
+    **latency_snapshot["wan1"],
     "active": active1
 },
 "wan2": {
     **wan2,
+    **latency_snapshot["wan2"],
     "active": active2
 },
             "logs": logs
@@ -176,7 +195,58 @@ class Handler(BaseHTTPRequestHandler):
             self.send_bytes(200, p.read_bytes(), "text/html; charset=utf-8")
         else:
             self.send_bytes(404, b"Not found", "text/plain")
+    def do_POST(self):
+        if self.path != "/api/wan-latency":
+            self.send_bytes(404, b"Not found", "text/plain")
+            return
 
+        if self.client_address[0] != "172.31.255.1":
+            self.send_bytes(403, b"Forbidden", "text/plain")
+            return
+
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length < 1 or length > 4096:
+                raise ValueError("Invalid length")
+
+            payload = json.loads(self.rfile.read(length))
+
+            updated = {}
+            for key in ("wan1", "wan2"):
+                item = payload.get(key)
+                if not isinstance(item, dict):
+                    raise ValueError("Invalid WAN data")
+
+                latency = item.get("latency")
+                loss = item.get("loss")
+                status = item.get("status")
+
+                if latency is not None:
+                    latency = float(latency)
+                    if not 0 <= latency <= 60000:
+                        raise ValueError("Invalid latency")
+
+                if loss is not None:
+                    loss = float(loss)
+                    if not 0 <= loss <= 100:
+                        raise ValueError("Invalid loss")
+
+                if status not in ("ONLINE", "OFFLINE"):
+                    raise ValueError("Invalid status")
+
+                updated[key] = {
+                    "latency": latency,
+                    "loss": loss,
+                    "status": status
+                }
+
+            with latency_lock:
+                wan_latency_data.update(updated)
+
+            self.send_bytes(200, b'{"ok":true}', "application/json")
+
+        except Exception:
+            self.send_bytes(400, b'{"ok":false}', "application/json")
 if __name__ == "__main__":
     print(f"Bulian Net dashboard listening on 0.0.0.0:{HTTP_PORT}", flush=True)
     ThreadingHTTPServer(("0.0.0.0", HTTP_PORT), Handler).serve_forever()
